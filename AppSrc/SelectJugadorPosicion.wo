@@ -1,0 +1,236 @@
+﻿// C:\DataFlex Projects\FutbolWebApp\AppSrc\SelectJugadorPosicion.wo
+// SelectJugadorPosicion
+//
+
+Use cWebView.pkg
+Use cWebPanel.pkg
+Use cWebList.pkg
+Use cWebColumn.pkg
+Use cWebButton.pkg
+Use cWebDragDropHelper.pkg
+Use sql.pkg
+Use cWebGroup.pkg
+
+Use cligaDataDictionary.dd
+Use cequipoDataDictionary.dd
+Use cjugadorDataDictionary.dd
+Use cposicionDataDictionary.dd
+Use cjugadorposicionDataDictionary.dd
+
+Object oSelectJugadorPosicion is a cWebView
+    Set piColumnCount to 12
+    Set psCaption to "Posiciones del Jugador"
+    Set peWebViewStyle to wvsDrilldown
+    Set peViewType to vtSelect
+    Set piMaxWidth to 1024
+
+    // --- DDs del jugador actual ---
+    Object oliga_DD is a cligaDataDictionary
+    End_Object
+
+    Object oequipo_DD is a cequipoDataDictionary
+        Set DDO_Server to oliga_DD
+    End_Object
+
+    Object ojugador_DD is a cjugadorDataDictionary
+        Set DDO_Server to oequipo_DD
+    End_Object
+
+    // --- DD independiente para la lista izquierda (todas las posiciones) ---
+    Object oposicionTotal_DD is a cposicionDataDictionary
+    End_Object
+
+    // --- DDs para la lista derecha (posiciones del jugador) ---
+    Object oposicionJugador_DD is a cposicionDataDictionary
+    End_Object
+
+    Object ojugadorposicion_DD is a cjugadorposicionDataDictionary
+        Set DDO_Server to ojugador_DD
+        Set DDO_Server to oposicionJugador_DD
+        Set Constrain_File to jugador.File_Number
+    End_Object
+
+    Set Main_DD to ojugadorposicion_DD
+    Set Server to ojugadorposicion_DD
+
+    // --- Procedimientos de negocio (Añadir / Quitar con control de duplicados) ---
+    Procedure AgregarPosicionSeleccionada
+        Handle hoSQLMngr hdbc hstmt
+        Integer iJugadorID iPosicionID iExiste
+        Boolean bHasPosicion
+
+        Get HasRecord of oposicionTotal_DD to bHasPosicion
+        If (not(bHasPosicion)) Begin
+            Send ShowInfoBox "Selecciona una posición de la lista izquierda." "Aviso"
+            Procedure_Return
+        End
+
+        Get Field_Current_Value of ojugador_DD Field jugador.ID to iJugadorID
+        Get Field_Current_Value of oposicionTotal_DD Field posicion.ID to iPosicionID
+        Move 0 to iExiste
+
+        Get Create (RefClass(cSQLHandleManager)) to hoSQLMngr
+        Get SQLFileConnect of hoSQLMngr jugadorposicion.File_Number to hdbc
+        Get SQLOpen of hdbc to hstmt
+
+        // Comprobar si el jugador ya tiene esa posición
+        Send SQLExecDirect of hstmt ("SELECT COUNT(*) FROM jugadorposicion WHERE JugadorID = " + String(iJugadorID) + " AND PosicionID = " + String(iPosicionID))
+        If (SQLFetch(hstmt) <> 0) Begin
+            Get SQLColumnValue of hstmt 1 to iExiste
+        End
+        Send SQLClose of hstmt
+
+        If (iExiste > 0) Begin
+            Send SQLDisconnect of hdbc
+            Send Destroy of hoSQLMngr
+            Send ShowInfoBox "Este jugador ya tiene asignada esa posición." "Posición duplicada"
+            Procedure_Return
+        End
+
+        // Insertar nueva relación
+        Get SQLOpen of hdbc to hstmt
+        Send SQLExecDirect of hstmt ("INSERT INTO jugadorposicion (JugadorID, PosicionID) VALUES (" + String(iJugadorID) + ", " + String(iPosicionID) + ")")
+        Send SQLClose of hstmt
+        Send SQLDisconnect of hdbc
+        Send Destroy of hoSQLMngr
+
+        Send MoveToFirstRow of oListaPosicionesJugador
+    End_Procedure
+
+    Procedure QuitarPosicionSeleccionada
+        Handle hoSQLMngr hdbc hstmt
+        Integer iJugadorPosicionID
+        Boolean bHasRelacion
+
+        Get HasRecord of ojugadorposicion_DD to bHasRelacion
+        If (not(bHasRelacion)) Begin
+            Send ShowInfoBox "Selecciona una posición del jugador para quitarla." "Aviso"
+            Procedure_Return
+        End
+
+        Get Field_Current_Value of ojugadorposicion_DD Field jugadorposicion.ID to iJugadorPosicionID
+
+        Get Create (RefClass(cSQLHandleManager)) to hoSQLMngr
+        Get SQLFileConnect of hoSQLMngr jugadorposicion.File_Number to hdbc
+        Get SQLOpen of hdbc to hstmt
+        Send SQLExecDirect of hstmt ("DELETE FROM jugadorposicion WHERE ID = " + String(iJugadorPosicionID))
+        Send SQLClose of hstmt
+        Send SQLDisconnect of hdbc
+        Send Destroy of hoSQLMngr
+
+        Send Clear of ojugadorposicion_DD
+        Send MoveToFirstRow of oListaPosicionesJugador
+    End_Procedure
+
+    // --- Interfaz Visual ---
+    Object oWebMainPanel is a cWebPanel
+        Set piColumnCount to 12
+        WebSetResponsive piColumnCount rmMobile to 4
+
+        // Lista Izquierda: Posiciones Totales
+        Object oListaPosicionesTotales is a cWebList
+            Set Server to oposicionTotal_DD
+            Set piColumnSpan to 5
+            Set piColumnIndex to 0
+            Set pbFillHeight to True
+            Set piMinHeight to 400
+            Set pbShowHeader to True
+
+            Object oColPosicionTotal is a cWebColumn
+                Entry_Item posicion.Nombre
+                Set psCaption to "Posiciones Totales"
+                Set piWidth to 100
+            End_Object
+        End_Object
+
+        // Panel Central: Flechas (<- / ->) y botón Guardar cambios debajo
+        Object oPanelBotones is a cWebGroup
+         Set piColumnCount to 2
+         Set piColumnSpan to 2
+         Set piColumnIndex to 5
+         Set pbShowBorder to False
+         Set pbShowCaption to False
+
+            Object oBtnQuitar is a cWebButton
+                Set piColumnSpan to 1
+                Set piColumnIndex to 0
+                Set psCaption to "<-"
+                Set psCSSClass to "WebButton"
+
+                Procedure OnClick
+                    Send QuitarPosicionSeleccionada
+                End_Procedure
+            End_Object
+
+            Object oBtnAgregar is a cWebButton
+                Set piColumnSpan to 1
+                Set piColumnIndex to 1
+                Set psCaption to "->"
+                Set psCSSClass to "WebButton"
+
+                Procedure OnClick
+                    Send AgregarPosicionSeleccionada
+                End_Procedure
+            End_Object
+
+            Object oBtnGuardar is a cWebButton
+                Set piColumnSpan to 2
+                Set piColumnIndex to 0
+                Set psCaption to "Guardar cambios"
+                Set psCSSClass to "WebButton"
+
+                Procedure OnClick
+                    Send NavigateClose Self
+                End_Procedure
+            End_Object
+        End_Object
+
+        // Lista Derecha: Posiciones del Jugador
+        Object oListaPosicionesJugador is a cWebList
+            Set Server to ojugadorposicion_DD
+            Set piColumnSpan to 5
+            Set piColumnIndex to 7
+            Set pbFillHeight to True
+            Set piMinHeight to 400
+            Set pbShowHeader to True
+
+            Object oColPosicionJugador is a cWebColumn
+                Entry_Item posicion.Nombre
+                Set psCaption to "Posiciones del jugador"
+                Set piWidth to 100
+            End_Object
+        End_Object
+    End_Object
+
+    // --- Helper de Drag & Drop ---
+    Object oDragDropHelper is a cWebDragDropHelper
+        Send RegisterDragSource oListaPosicionesTotales C_WebDragListRow
+        Send RegisterDropTarget oListaPosicionesJugador C_WebDropOnControl
+
+        Send RegisterDragSource oListaPosicionesJugador C_WebDragListRow
+        Send RegisterDropTarget oListaPosicionesTotales C_WebDropOnControl
+
+        Procedure OnDrop Handle hoSource Handle hoTarget Integer eDropPosition
+            If (hoSource = oListaPosicionesTotales and hoTarget = oListaPosicionesJugador) Begin
+                Send AgregarPosicionSeleccionada
+            End
+            Else If (hoSource = oListaPosicionesJugador and hoTarget = oListaPosicionesTotales) Begin
+                Send QuitarPosicionSeleccionada
+            End
+        End_Procedure
+    End_Object
+
+    Procedure OnNavigateForward tWebNavigateData NavigateData Integer hoInvokingView Integer hoInvokingObject
+        String sNombre sApellido
+
+        Get Field_Current_Value of ojugador_DD Field jugador.Nombre to sNombre
+        Get Field_Current_Value of ojugador_DD Field jugador.Apellido to sApellido
+        WebSet psCaption to ("Posiciones de: " + Trim(sNombre) + " " + Trim(sApellido))
+
+        Send Clear of oposicionTotal_DD
+        Send Find of oposicionTotal_DD FIRST_RECORD 1
+        Send MoveToFirstRow of oListaPosicionesTotales
+        Send MoveToFirstRow of oListaPosicionesJugador
+    End_Procedure
+
+End_Object
