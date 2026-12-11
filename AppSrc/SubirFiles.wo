@@ -1,0 +1,329 @@
+﻿// C:\DataFlex Projects\FutbolWebApp\AppSrc\SubirFiles.wo
+// SubirFiles
+//
+
+Use cWebView.pkg
+Use cWebPanel.pkg
+Use cWebGroup.pkg
+Use cWebLabel.pkg
+Use cWebButton.pkg
+Use cWebFileUploadButton.pkg
+Use cWebDragDropFileHelper.pkg
+
+Object oSubirFiles is a cWebView
+    Set psCaption to "Subir Archivos PDF"
+    Set peWebViewStyle to wvsDrilldown
+    Set peViewType to vtUndefined
+    Set piColumnCount to 12
+    Set pbShowCaption to False
+    Set piMaxWidth to 1024
+
+    // Propiedades para gestionar la confirmación de sobrescritura
+    { WebProperty=Server }
+    Property String psRutaTemp ""
+    { WebProperty=Server }
+    Property String psRutaFinal ""
+    { WebProperty=Server }
+    Property String psNombrePendiente ""
+    { WebProperty=Server }
+    Property String psCarpetaPendiente ""
+
+    // Devuelve la ruta física de la carpeta de destino y la crea si no existe
+    Function ObtenerCarpetaDestino String sCarpeta Returns String
+        String sPath sDirUploads sDirDestino
+        Boolean bExiste
+
+        Get psHome of (phoWorkspace(ghoApplication)) to sPath
+        If (Right(sPath, 1) <> "\") Begin
+            Move (sPath + "\") to sPath
+        End
+
+        Move (sPath + "Uploads") to sDirUploads
+        File_Exist sDirUploads bExiste
+        If (not(bExiste)) Begin
+            Make_Directory sDirUploads
+        End
+
+        Move (sDirUploads + "\" + sCarpeta) to sDirDestino
+        File_Exist sDirDestino bExiste
+        If (not(bExiste)) Begin
+            Make_Directory sDirDestino
+        End
+
+        Function_Return sDirDestino
+    End_Function
+
+    // Valida extensión PDF, tamaño máximo (1 GB) y gestiona ruta temporal si ya existe
+    Function ObtenerRutaDestino String sFileName Integer iBytes String sCarpeta Returns String
+        String sDirDestino sPath sRutaTemp sExt
+        Integer iMaxBytes
+        Boolean bExiste bExisteTemp
+
+        // 1 GB = 1024 * 1024 * 1024 bytes
+        Move 1073741824 to iMaxBytes
+
+        // 1. Validar extensión .pdf
+        Move (Lowercase(Right(Trim(sFileName), 4))) to sExt
+        If (sExt <> ".pdf") Begin
+            Send ShowInfoBox "Solo se permiten archivos en formato PDF." "Archivo no válido"
+            Function_Return ""
+        End
+
+        // 2. Validar tamaño máximo (1 GB)
+        If ((iBytes > iMaxBytes) or (iBytes < 0)) Begin
+            Send ShowInfoBox "El archivo supera el tamaño máximo permitido de 1 GB." "Tamaño excedido"
+            Function_Return ""
+        End
+
+        // 3. Construir ruta de destino
+        Get ObtenerCarpetaDestino sCarpeta to sDirDestino
+        Move (sDirDestino + "\" + sFileName) to sPath
+
+        // 4. Si ya existe, subimos a un archivo temporal para pedir confirmación sin bloquear el diálogo
+        File_Exist sPath bExiste
+        If (bExiste) Begin
+            Move (sDirDestino + "\__temp_" + sFileName) to sRutaTemp
+            File_Exist sRutaTemp bExisteTemp
+            If (bExisteTemp) Begin
+                EraseFile sRutaTemp
+            End
+            Function_Return sRutaTemp
+        End
+
+        Function_Return sPath
+    End_Function
+
+    // Ejecuta la decisión del usuario (sobrescribir o descartar)
+    Procedure ResolverDuplicado Boolean bSobrescribir
+        String sRutaTemp sRutaFinal sFileName sCarpeta
+
+        WebGet psRutaTemp to sRutaTemp
+        WebGet psRutaFinal to sRutaFinal
+        WebGet psNombrePendiente to sFileName
+        WebGet psCarpetaPendiente to sCarpeta
+
+        WebSet pbRender of oConfirmarGroup to False
+
+        If (bSobrescribir) Begin
+            EraseFile sRutaFinal
+            RenameFile sRutaTemp to sRutaFinal
+
+            If (sCarpeta = "Subir a blanco") Begin
+                WebSet psCaption of oLblEstadoBlanco to ("Sobrescrito en blanco: " + sFileName)
+            End
+            Else Begin
+                WebSet psCaption of oLblEstadoNegro to ("Sobrescrito en negro: " + sFileName)
+            End
+
+            Send ShowInfoBox ("El archivo '" + sFileName + "' ha sido sobrescrito en '" + sCarpeta + "'.") "Archivo actualizado"
+        End
+        Else Begin
+            EraseFile sRutaTemp
+            Send ShowInfoBox ("Se ha descartado el nuevo archivo. Permanece el original '" + sFileName + "'.") "Operación cancelada"
+        End
+
+        WebSet psRutaTemp to ""
+        WebSet psRutaFinal to ""
+        WebSet psNombrePendiente to ""
+        WebSet psCarpetaPendiente to ""
+    End_Procedure
+
+    // Se ejecuta en OnFileFinished sin abrir modales para que el diálogo de progreso se cierre bien
+    Procedure RegistrarFinSubida String sFileName String sLocalPath String sCarpeta
+        String sDirDestino sRutaFinal
+
+        If (sLocalPath = "") Begin
+            Procedure_Return
+        End
+
+        If (Pos("\__temp_", sLocalPath) > 0) Begin
+            Get ObtenerCarpetaDestino sCarpeta to sDirDestino
+            Move (sDirDestino + "\" + sFileName) to sRutaFinal
+
+            WebSet psRutaTemp to sLocalPath
+            WebSet psRutaFinal to sRutaFinal
+            WebSet psNombrePendiente to sFileName
+            WebSet psCarpetaPendiente to sCarpeta
+
+            WebSet psCaption of oLblConfirmar to ("Ya existe el archivo '" + sFileName + "' en '" + sCarpeta + "'. ¿Deseas sobrescribirlo?")
+            WebSet pbRender of oConfirmarGroup to True
+        End
+        Else Begin
+            WebSet pbRender of oConfirmarGroup to False
+            If (sCarpeta = "Subir a blanco") Begin
+                WebSet psCaption of oLblEstadoBlanco to ("Subido a blanco: " + sFileName)
+            End
+            Else Begin
+                WebSet psCaption of oLblEstadoNegro to ("Subido a negro: " + sFileName)
+            End
+        End
+    End_Procedure
+
+    Object oWebMainPanel is a cWebPanel
+        Set piColumnCount to 12
+
+        // Zona 1: Subir a blanco
+        Object oGrupoBlanco is a cWebGroup
+            Set piColumnSpan to 6
+            Set piColumnIndex to 0
+            Set piColumnCount to 12
+            Set psCaption to "Subir a blanco"
+            Set pbShowBorder to True
+            Set psCSSClass to "BordesRedondeados"
+
+            Object oLblInstBlanco is a cWebLabel
+                Set piColumnSpan to 12
+                Set psCaption to "Arrastra un PDF aquí (máx. 1 GB) o pulsa el botón:"
+            End_Object
+
+            Object oBtnSubirBlanco is a cWebFileUploadButton
+                Set piColumnSpan to 12
+                Set piColumnIndex to 0
+                Set psCaption to "Subir PDF a blanco"
+                Set psCSSClass to "WebButton"
+
+                Function OnFileUpload String sFileName Integer iBytes String sMime Returns String
+                    String sRuta
+                    Get ObtenerRutaDestino sFileName iBytes "Subir a blanco" to sRuta
+                    Function_Return sRuta
+                End_Function
+
+                Procedure OnFileFinished String sFileName String sLocalPath
+                    Send RegistrarFinSubida sFileName sLocalPath "Subir a blanco"
+                End_Procedure
+            End_Object
+
+            Object oLblEstadoBlanco is a cWebLabel
+                Set piColumnSpan to 12
+                Set piColumnIndex to 0
+                Set psCaption to "Sin archivos subidos."
+            End_Object
+        End_Object
+
+        // Zona 2: Subir a negro
+        Object oGrupoNegro is a cWebGroup
+            Set piColumnSpan to 6
+            Set piColumnIndex to 6
+            Set piColumnCount to 12
+            Set psCaption to "Subir a negro"
+            Set pbShowBorder to True
+            Set psCSSClass to "BordesRedondeados"
+
+            Object oLblInstNegro is a cWebLabel
+                Set piColumnSpan to 12
+                Set psCaption to "Arrastra un PDF aquí (máx. 1 GB) o pulsa el botón:"
+            End_Object
+
+            Object oBtnSubirNegro is a cWebFileUploadButton
+                Set piColumnSpan to 12
+                Set piColumnIndex to 0
+                Set psCaption to "Subir PDF a negro"
+                Set psCSSClass to "WebButton"
+
+                Function OnFileUpload String sFileName Integer iBytes String sMime Returns String
+                    String sRuta
+                    Get ObtenerRutaDestino sFileName iBytes "Subir a negro" to sRuta
+                    Function_Return sRuta
+                End_Function
+
+                Procedure OnFileFinished String sFileName String sLocalPath
+                    Send RegistrarFinSubida sFileName sLocalPath "Subir a negro"
+                End_Procedure
+            End_Object
+
+            Object oLblEstadoNegro is a cWebLabel
+                Set piColumnSpan to 12
+                Set piColumnIndex to 0
+                Set psCaption to "Sin archivos subidos."
+            End_Object
+        End_Object
+
+        // Zona de confirmación de sobrescritura (solo visible cuando hay un duplicado)
+        Object oConfirmarGroup is a cWebGroup
+            Set piColumnSpan to 12
+            Set piColumnIndex to 0
+            Set piColumnCount to 12
+            Set psCaption to "Archivo duplicado"
+            Set pbShowBorder to True
+            Set pbRender to False
+            Set psCSSClass to "BordesRedondeados"
+
+            Object oLblConfirmar is a cWebLabel
+                Set piColumnSpan to 12
+                Set psCaption to ""
+            End_Object
+
+            Object oBtnConfirmarSi is a cWebButton
+                Set piColumnSpan to 3
+                Set piColumnIndex to 0
+                Set psCaption to "Sí, sobrescribir"
+                Set psCSSClass to "WebButton"
+
+                Procedure OnClick
+                    Send ResolverDuplicado True
+                End_Procedure
+            End_Object
+
+            Object oBtnConfirmarNo is a cWebButton
+                Set piColumnSpan to 3
+                Set piColumnIndex to 3
+                Set psCaption to "No, mantener original"
+                Set psCSSClass to "WebButton"
+
+                Procedure OnClick
+                    Send ResolverDuplicado False
+                End_Procedure
+            End_Object
+        End_Object
+
+        // Único helper Drag & Drop para ambas zonas
+        // Único helper Drag & Drop para ambas zonas
+        // Único helper Drag & Drop para ambas zonas
+        // Único helper Drag & Drop para ambas zonas
+        Object oDragDropHelper is a cWebDragDropFileHelper
+            Function OnFileDrop String sFileName BigInt iBytes String sMime Handle hoDropTarget WebDropPosition eDropPosition Returns String
+                String sCarpeta sRuta
+
+                If (hoDropTarget = oGrupoBlanco) Begin
+                    Move "Subir a blanco" to sCarpeta
+                End
+                Else Begin
+                    Move "Subir a negro" to sCarpeta
+                End
+
+                Get ObtenerRutaDestino sFileName iBytes sCarpeta to sRuta
+                Function_Return sRuta
+            End_Function
+
+            Procedure OnFileFinished String sFileName String sLocalPath
+                String sCarpeta
+
+                If (Pos("Subir a blanco", sLocalPath) > 0) Begin
+                    Move "Subir a blanco" to sCarpeta
+                End
+                Else Begin
+                    Move "Subir a negro" to sCarpeta
+                End
+
+                Send RegistrarFinSubida sFileName sLocalPath sCarpeta
+            End_Procedure
+        End_Object
+    End_Object
+
+    // Registra las carpetas permitidas y las zonas de arrastre al construir la vista
+    Procedure End_Construct_Object
+        String sCarpetaBlanco sCarpetaNegro
+
+        Forward Send End_Construct_Object
+
+        Get ObtenerCarpetaDestino "Subir a blanco" to sCarpetaBlanco
+        Get ObtenerCarpetaDestino "Subir a negro" to sCarpetaNegro
+
+        Send RegisterUploadFolder of ghoWebResourceManager sCarpetaBlanco
+        Send RegisterUploadFolder of ghoWebResourceManager sCarpetaNegro
+
+        Send RegisterDropTarget of oDragDropHelper oGrupoBlanco C_WebDropOnControl
+        Send RegisterDropTarget of oDragDropHelper oGrupoNegro C_WebDropOnControl
+    End_Procedure
+
+End_Object

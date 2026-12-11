@@ -11,38 +11,38 @@ End_Object
 Object oWebApp is a cWebApp
     Set psTheme to "Df_Material"
     Set peAlignView to alignCenter
-    
+
     // It is important to set this so that all views will default
     // to drill down style views.
-    Set peApplicationStyle to wvsDrillDown   
-    Set peApplicationStateMode to asmHistoryAndUrls 
+    Set peApplicationStyle to wvsDrillDown
+    Set peApplicationStateMode to asmHistoryAndUrls
     Set psEncryptPassword to "#1C8H78>zvVvwaESl1m]8b0vuI.X}vP20XnsiHT^"
 
     Object oViewStack is a cWebViewStack
     End_Object
-    
+
     Procedure HideHeader
         WebSet pbRender of oHeaderPanel to False
     End_Procedure
 
     Procedure ShowHeader
-        WebSet pbRender of oHeaderPanel to True 
+        WebSet pbRender of oHeaderPanel to True
     End_Procedure
 
     Object oHeaderPanel is a cWebPanel
         Set peRegion to prTop
         Set psCSSClass to "HeaderPanel"
-        
+
         Object oMenuPanel is a cWebPanel
             Set peRegion to prLeft
             Set piWidth to 50
-            
+
             Object oMenuButton is a cWebMenuButton
                 Set piMenuHeight to 500
 
                 Object oDashboard_itm is a cWebMenuItem
                     Set psCaption to C_$Dashboard
-                    
+
                     WebRegisterPath ntNavigateBegin oDashboard
 
                     Procedure OnClick
@@ -60,7 +60,7 @@ Object oWebApp is a cWebApp
 
                         Procedure OnClick
                             Forward Send OnClick
-                                Send NavigatePath
+                            Send NavigatePath
                         End_Procedure
                     End_Object
 
@@ -71,7 +71,7 @@ Object oWebApp is a cWebApp
 
                         Procedure OnClick
                             Forward Send OnClick
-                                Send NavigatePath
+                            Send NavigatePath
                         End_Procedure
                     End_Object
 
@@ -82,7 +82,7 @@ Object oWebApp is a cWebApp
 
                         Procedure OnClick
                             Forward Send OnClick
-                                Send NavigatePath
+                            Send NavigatePath
                         End_Procedure
                     End_Object
 
@@ -93,7 +93,7 @@ Object oWebApp is a cWebApp
 
                         Procedure OnClick
                             Forward Send OnClick
-                                Send NavigatePath
+                            Send NavigatePath
                         End_Procedure
                     End_Object
 
@@ -104,7 +104,18 @@ Object oWebApp is a cWebApp
 
                         Procedure OnClick
                             Forward Send OnClick
-                                Send NavigatePath
+                            Send NavigatePath
+                        End_Procedure
+                    End_Object
+
+                    Object oSubirFilesItem1 is a cWebMenuItem
+                        Set psCaption to "Subir Archivos PDF"
+
+                        WebRegisterPath ntNavigateBegin oSubirFiles
+
+                        Procedure OnClick
+                            Forward Send OnClick
+                            Send NavigatePath
                         End_Procedure
                     End_Object
 
@@ -117,35 +128,35 @@ Object oWebApp is a cWebApp
                         Send RequestLogOut of ghoWebSessionManager
                     End_Procedure
                 End_Object
-            End_Object  
+            End_Object
 
             Object oBackButton is a cWebButton
                 Set psCSSClass to "WebBack_Icon"
                 Set pbRender to False
-                
+
                 Procedure OnClick
                     Handle hoTop
-                    
+
                     Get TopViewHandle of oViewStack to hoTop
                     If (hoTop > 0) Begin
-                        Send NavigateCancel of hoTop 
+                        Send NavigateCancel of hoTop
                     End
                 End_Procedure
             End_Object
-            
+
             Send AddClient of oViewStack Self
-                
+
             Procedure OnUpdateViewStack
                 Handle hoTop hoDflt
                 Integer eMode
                 Boolean bTop
-                
+
                 WebGet peMode of (Owner(Self)) to eMode
-                
+
                 Get TopViewHandle of oViewStack to hoTop
                 Get GetDefaultView to hoDflt
                 Move (hoTop=0 or hoTop=hoDflt) to bTop
-                
+
                 WebSet pbRender of oBackButton to (not(bTop) and eMode >= rmMobile)
                 WebSet pbRender of oMenuButton to (bTop or eMode < rmMobile)
             End_Procedure
@@ -158,9 +169,9 @@ Object oWebApp is a cWebApp
             Object oCaptionBreadcrumb is a cWebBreadcrumb
                 Set peBreadcrumbStyle to crumbCaption
                 WebSetResponsive peBreadcrumbStyle rmMobile to crumbDropDown
-            End_Object         
+            End_Object
         End_Object
-        
+
         Object oActionPanel is a cWebPanel
             Set peRegion to prRight
             Set piColumnCount to 1
@@ -176,18 +187,18 @@ Object oWebApp is a cWebApp
 
         Object oBreadcrumbPanel is a cWebPanel
             Set peRegion to prBottom
-            
+
             Object oHorizontalBreadcrumb is a cWebBreadcrumb
                 WebSetResponsive pbRender rmMobile to False
-            End_Object         
+            End_Object
         End_Object
 
-    End_Object    
+    End_Object
 
     Use SessionManager.wo
     Use Login.wo
     Use WebResourceManager.wo
-    
+
     Use Dashboard.wo
     Use ZoomLiga.wo
     Use SelectLiga.wo
@@ -200,6 +211,7 @@ Object oWebApp is a cWebApp
     Use ZoomJugador.wo
     Use SelectJugador.wo
     Use SelectJugadorPosicion.wo
+    Use SubirFiles.wo
     Set phoDefaultView to oDashboard
 
 End_Object
