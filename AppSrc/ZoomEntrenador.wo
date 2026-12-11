@@ -9,6 +9,8 @@ Use cWebMenuItem.pkg
 Use cWebForm.pkg
 Use sql.pkg
 Use cWebCombo.pkg
+Use cWebButton.pkg
+Use SelectEquipo.wo
 
 Use cligaDataDictionary.dd
 Use cequipoDataDictionary.dd
@@ -16,7 +18,7 @@ Use centrenadorDataDictionary.dd
 
 Object oZoomEntrenador is a cWebView
     Set piColumnCount to 12
-    Set psCaption to "ZoomEntrenador"
+    Set psCaption to "Entrenador"
     Set peWebViewStyle to wvsDrilldown
     Set peViewType to vtZoom
     Set pbShowCaption to False
@@ -24,11 +26,11 @@ Object oZoomEntrenador is a cWebView
     Set piMaxWidth to 1024
 
     Object oliga_DD is a cligaDataDictionary
-    End_Object 
+    End_Object
 
     Object oequipo_DD is a cequipoDataDictionary
         Set DDO_Server to oliga_DD
-    End_Object 
+    End_Object
 
     Object oentrenador_DD is a centrenadorDataDictionary
         Set DDO_Server to oequipo_DD
@@ -36,12 +38,13 @@ Object oZoomEntrenador is a cWebView
         Procedure Request_Save
             Handle hoSQLMngr hdbc hstmt
             Integer iEntrenadorID iEquipoID
+            String sNombre sApellido sNacionalidad sSQL
 
             Get Field_Current_Value Field entrenador.ID to iEntrenadorID
             Get Field_Current_Value of oequipo_DD Field equipo.ID to iEquipoID
 
-            // Si hay un equipo asignado, pasamos a NULL a cualquier otro entrenador que lo ocupe
             If (iEquipoID > 0) Begin
+                // Si hay un equipo asignado, pasamos a NULL a cualquier otro entrenador que lo ocupe
                 Get Create (RefClass(cSQLHandleManager)) to hoSQLMngr
                 Get SQLFileConnect of hoSQLMngr entrenador.File_number to hdbc
                 Get SQLOpen of hdbc to hstmt
@@ -49,21 +52,47 @@ Object oZoomEntrenador is a cWebView
                 Send SQLClose of hstmt
                 Send SQLDisconnect of hdbc
                 Send Destroy of hoSQLMngr
-            End
 
-            // Ahora DataFlex guarda al nuevo entrenador sin conflicto de clave única
-            Forward Send Request_Save
+                Forward Send Request_Save
+            End
+            Else Begin
+                // Sin equipo: guardamos por SQL directo para mantener EquipoID = NULL en MySQL
+                Get Field_Current_Value Field entrenador.Nombre to sNombre
+                Get Field_Current_Value Field entrenador.Apellido to sApellido
+                Get Field_Current_Value Field entrenador.Nacionalidad to sNacionalidad
+
+                Move (Replaces("'", Trim(sNombre), "''")) to sNombre
+                Move (Replaces("'", Trim(sApellido), "''")) to sApellido
+                Move (Replaces("'", Trim(sNacionalidad), "''")) to sNacionalidad
+
+                Get Create (RefClass(cSQLHandleManager)) to hoSQLMngr
+                Get SQLFileConnect of hoSQLMngr entrenador.File_number to hdbc
+                Get SQLOpen of hdbc to hstmt
+
+                If (iEntrenadorID > 0) Begin
+                    Move ("UPDATE entrenador SET Nombre = '" + sNombre + "', Apellido = '" + sApellido + "', Nacionalidad = '" + sNacionalidad + "', EquipoID = NULL WHERE ID = " + String(iEntrenadorID)) to sSQL
+                End
+                Else Begin
+                    Move ("INSERT INTO entrenador (Nombre, Apellido, Nacionalidad, EquipoID) VALUES ('" + sNombre + "', '" + sApellido + "', '" + sNacionalidad + "', NULL)") to sSQL
+                End
+
+                Send SQLExecDirect of hstmt sSQL
+                Send SQLClose of hstmt
+                Send SQLDisconnect of hdbc
+                Send Destroy of hoSQLMngr
+
+                Send OnViewSaved of oZoomEntrenador Self True
+            End
         End_Procedure
     End_Object
 
     Set Main_DD to oentrenador_DD
     Set Server  to oentrenador_DD
 
-
     Object oWebMainPanel is a cWebPanel
         Set piColumnCount to 12
         WebSetResponsive piColumnCount rmMobile to 4
-        
+
         Object oNombreCompletoGroup is a cWebGroup
             Set psCSSClass to "BordesRedondeados"
             Set piColumnCount to 12
@@ -75,45 +104,64 @@ Object oZoomEntrenador is a cWebView
                 Set piColumnIndex to 0
                 Set peLabelPosition to lpTop
                 Set psLabel to "Nombre"
-            End_Object 
-    
+            End_Object
+
             Object oentrenadorApellido is a cWebForm
                 Entry_Item entrenador.Apellido
                 Set piColumnSpan to 7
                 Set piColumnIndex to 5
                 Set peLabelPosition to lpTop
                 Set psLabel to "Apellido"
-            End_Object 
-            
-        End_Object 
-        
+            End_Object
+        End_Object
+
         Object oEquipoLigaGroup is a cWebGroup
             Set piColumnSpan to 5
             Set psCSSClass to "BordesRedondeados"
-        
+
             Object oequipoNombre is a cWebForm
                 Entry_Item equipo.Nombre
                 Set piColumnSpan to 12
                 Set piColumnIndex to 0
                 Set peLabelPosition to lpTop
                 Set psLabel to "Equipo"
-            End_Object 
-            
+            End_Object
+
             Object oBtnVerEquipoEntrenador is a cWebButton
                 Set piColumnSpan to 0
                 Set psCaption to "Ver detalles del Equipo"
                 Set psCSSClass to "WebButton"
-                
+
                 WebRegisterPath ntNavigateForward oZoomEquipo
-                
+
                 Procedure OnClick
                     Send NavigatePath
                 End_Procedure
             End_Object
-            
+
+            Object oliga_Nombre is a cWebForm
+                Entry_Item liga.Nombre
+                Set piColumnSpan to 12
+                Set piColumnIndex to 0
+                Set peLabelPosition to lpTop
+                Set psLabel to "Liga"
+            End_Object
+
+            Object oBtnVerLigaEntrenador is a cWebButton
+                Set piColumnSpan to 0
+                Set psCaption to "Ver detalles de la Liga"
+                Set psCSSClass to "WebButton"
+
+                WebRegisterPath ntNavigateForward oZoomLiga
+
+                Procedure OnClick
+                    Send NavigatePath
+                End_Procedure
+            End_Object
+
             Object oBtnDespedir is a cWebButton
                 Set piColumnSpan to 0
-                Set psCaption to "Despedir"
+                Set psCaption to "Despedir entrenador"
                 Set psCSSClass to "WebButton"
 
                 Procedure OnClick
@@ -125,7 +173,6 @@ Object oZoomEntrenador is a cWebView
                     If (bHasEquipo) Begin
                         Get Field_Current_Value of oentrenador_DD Field entrenador.ID to iEntrenadorID
 
-                        // Ejecutamos UPDATE con NULL real en MySQL
                         Get Create (RefClass(cSQLHandleManager)) to hoSQLMngr
                         Get SQLFileConnect of hoSQLMngr entrenador.File_number to hdbc
                         Get SQLOpen of hdbc to hstmt
@@ -134,15 +181,14 @@ Object oZoomEntrenador is a cWebView
                         Send SQLDisconnect of hdbc
                         Send Destroy of hoSQLMngr
 
-                        // Cerramos la vista para refrescar los datos al volver
                         Send NavigateClose Self
                     End
                 End_Procedure
             End_Object
-            
+
             Object oBtnContratarEquipo is a cWebButton
                 Set piColumnSpan to 0
-                Set psCaption to "Contratar / Cambiar Equipo"
+                Set psCaption to "Contratar entrenador"
                 Set psCSSClass to "WebButton"
 
                 WebRegisterPath ntNavigateForward oSelectEquipo
@@ -152,32 +198,11 @@ Object oZoomEntrenador is a cWebView
                 End_Procedure
 
                 Procedure OnGetNavigateForwardData tWebNavigateData ByRef NavigateData Handle hoToView
-                    Move nfFromMain to NavigateData.eNavigateType
+                    Move nfFromChild to NavigateData.eNavigateType
                 End_Procedure
             End_Object
-
-            Object oliga_Nombre is a cWebForm
-                Entry_Item liga.Nombre
-                Set piColumnSpan to 12
-                Set piColumnIndex to 0
-                Set peLabelPosition to lpTop
-                Set psLabel to "Liga"
-            End_Object
-            
-            Object oBtnVerLigaEntrenador is a cWebButton
-                Set piColumnSpan to 0
-                Set psCaption to "Ver detalles de la Liga"
-                Set psCSSClass to "WebButton"
-                
-                WebRegisterPath ntNavigateForward oZoomLiga
-                
-                Procedure OnClick
-                    Send NavigatePath
-                End_Procedure
-            End_Object
-            
         End_Object
-      
+
         Object oNacionalidadGroup is a cWebGroup
             Set piColumnIndex to 6
             Set psCSSClass to "BordesRedondeados"
@@ -188,10 +213,9 @@ Object oZoomEntrenador is a cWebView
                 Set piColumnIndex to 0
                 Set peLabelPosition to lpTop
                 Set psLabel to "Nacionalidad"
-            End_Object 
-        End_Object 
-
-    End_Object 
+            End_Object
+        End_Object
+    End_Object
 
     Object oActionGroup is a cWebMenuGroup
 
@@ -202,18 +226,17 @@ Object oZoomEntrenador is a cWebView
             Procedure OnClick
                 Send Request_Save
             End_Procedure
-
-        End_Object 
+        End_Object
 
         Object oEditBtn is a cWebMenuItem
             Set psCSSClass to "WebEditMenuItem"
             Set psCaption to "Edit"
+
             Procedure OnClick
                 Send ChangeEditMode True
                 Send SetActionButtons
             End_Procedure
-
-        End_Object 
+        End_Object
 
         Object oDeleteBtn is a cWebMenuItem
             Set psCSSClass to "WebDeleteMenuItem"
@@ -223,19 +246,18 @@ Object oZoomEntrenador is a cWebView
             Procedure OnClick
                 Send Request_Delete
             End_Procedure
-
-        End_Object 
+        End_Object
 
         Object oCancelChangesBtn is a cWebMenuItem
             Set psCSSClass to "WebIcon_Refresh"
             Set psCaption to "Clear Changes"
             Set peActionDisplay to adMenu
+
             Procedure OnClick
                 Send RefreshRecord
             End_Procedure
-
-        End_Object 
-    End_Object 
+        End_Object
+    End_Object
 
     Procedure SetActionButtons
         tWebNavigateData NavigateData
@@ -247,7 +269,6 @@ Object oZoomEntrenador is a cWebView
         Get HasRecord of hoDD to bHasRecord
         Get HasRecord of oequipo_DD to bHasEquipo
 
-        // let's hide all buttons and then Show the ones we want
         WebSet pbRender of oEditBtn to False
         WebSet pbRender of oSaveBtn to False
         WebSet pbRender of oCancelChangesBtn to False
@@ -262,18 +283,16 @@ Object oZoomEntrenador is a cWebView
             WebSet pbRender of oDeleteBtn to bHasRecord
         End
 
-        // Mostrar u ocultar botones relacionados con el equipo según si tiene uno asignado
-        WebSet pbRender of oBtnDespedir to bHasEquipo
         WebSet pbRender of oBtnVerEquipoEntrenador to bHasEquipo
         WebSet pbRender of oBtnVerLigaEntrenador to bHasEquipo
+        WebSet pbRender of oBtnDespedir to (not(NavigateData.bReadOnly) and bHasRecord and bHasEquipo)
+        WebSet pbRender of oBtnContratarEquipo to (not(NavigateData.bReadOnly) and bHasRecord and not(bHasEquipo))
     End_Procedure
 
     Procedure OnViewSaved Handle hoServer Boolean bChanged
-        // Close after save
         Send NavigateClose Self
     End_Procedure
 
-    // this will close the view after a delete
     Procedure OnViewDeleted Handle hoDDO
         Send NavigateClose Self
     End_Procedure
@@ -281,23 +300,33 @@ Object oZoomEntrenador is a cWebView
     Procedure OnNavigateForward tWebNavigateData NavigateData Integer hoInvokingView Integer hoInvokingObject
         Case Begin
             Case (NavigateData.eNavigateType = nfFromMain)
-                // If from main, this is a propbably a main file Select to Zoom.
                 Case Break
 
             Case (NavigateData.eNavigateType = nfFromParent)
-                // If from parent, this is a constrained drill down.
                 Case Break
 
             Case (NavigateData.eNavigateType = nfFromChild)
-                // If from child, this is a probably a parent Zoom from a Zoom.
                 Case Break
 
-            Case Else // must be nfUndefined
+            Case Else
 
         Case End
 
         Send SetActionButtons
+    End_Procedure
 
+    Procedure OnNavigateBack tWebNavigateData NavigateData Integer hoInvokingView Integer hoInvokingObject
+        Boolean bHasEquipo
+
+        Send ChangeEditMode True
+        Send SetActionButtons
+
+        If (hoInvokingView = (oSelectEquipo(Self))) Begin
+            Get HasRecord of oequipo_DD to bHasEquipo
+            If (bHasEquipo) Begin
+                Send Request_Save of oentrenador_DD
+            End
+        End
     End_Procedure
 
 End_Object
